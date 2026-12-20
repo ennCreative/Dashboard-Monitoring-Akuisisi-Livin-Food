@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin · Dashboard Monitoring Akuisisi Livin' Food</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0a1330">
+  <link rel="icon" type="image/png" href="assets/logo-livin-food.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/style.css">
+  <style>
+    .admin-main { max-width: 980px; }
+    .login { max-width: 420px; margin: 8vh auto 0; padding: 30px 28px; text-align: center; }
+    .login img { height: 74px; }
+    .login h2 { margin: 16px 0 4px; font-size: 20px; }
+    .login p { color: var(--text-2); margin: 0 0 20px; font-size: 13px; }
+    .login form { display: grid; gap: 12px; text-align: left; }
+    .login label { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .login input { width: 100%; }
+    .err { color: #ff9a9b; font-size: 12.5px; min-height: 18px; }
+    .stack-v { display: grid; gap: 18px; }
+    .panel h3 { display: flex; align-items: center; gap: 10px; }
+    .live-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
+    .live-grid > div { background: rgba(255,255,255,.04); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+    .live-grid .l { font-size: 11px; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; font-weight: 700; }
+    .live-grid .v { font-size: 18px; font-weight: 800; margin-top: 2px; }
+    .meta-line { color: var(--text-2); font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+    .meta-line b { color: var(--text); }
+    .drop {
+      border: 2px dashed var(--line-2); border-radius: 18px; padding: 34px 20px; text-align: center; cursor: pointer; transition: .15s;
+      background: rgba(255,255,255,.02);
+    }
+    .drop:hover, .drop.over { border-color: var(--brand-yellow); background: rgba(255,183,0,.05); }
+    .drop .big { font-weight: 800; font-size: 16px; margin-top: 10px; }
+    .drop .small { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+    .file-pill { display: flex; align-items: center; gap: 12px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 14px; padding: 12px 14px; }
+    .file-pill .nm { font-weight: 700; word-break: break-all; }
+    .file-pill .sz { color: var(--text-2); font-size: 12px; }
+    .warn-box { background: var(--warn-bg); border: 1px solid rgba(251,179,21,.3); color: #ffd772; border-radius: 12px; padding: 10px 14px; font-size: 13px; }
+    .warn-box ul { margin: 4px 0 0; padding-left: 18px; }
+    .ok-box { background: var(--good-bg); border: 1px solid rgba(10,172,35,.35); color: #8ef09d; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; }
+    .err-box { background: var(--bad-bg); border: 1px solid rgba(220,60,61,.35); color: #ffb0b1; border-radius: 12px; padding: 12px 14px; font-size: 13.5px; }
+    .counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px; }
+    .counts span { background: var(--surface-3); border-radius: 999px; padding: 4px 11px; font-size: 12px; font-weight: 700; }
+    .field { display: grid; gap: 6px; }
+    .field label { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .field input { width: 100%; }
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+    .progress { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
+    .progress i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, var(--brand-yellow), var(--brand-orange)); border-radius: 99px; animation: indet 1.1s ease-in-out infinite; }
+    @keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+    .hist td, .hist th { font-size: 12.5px; }
+    @media (max-width: 640px) { .live-grid { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand">
+        <img src="assets/logo-livin-food.png" alt="Livin' Food">
+        <span class="divider"></span>
+        <div style="min-width:0">
+          <h1>Admin Dashboard</h1>
+          <p>Upload Excel Monitoring Akuisisi Livin' Food</p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="btn" href="index.html" target="_blank" rel="noopener">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14 21 3"/></svg>
+          <span>Lihat dashboard</span></a>
+        <button class="btn hidden" id="logoutBtn">Keluar</button>
+      </div>
+    </div>
+  </header>
+  <div class="demo-banner hidden" id="demoBanner">Mode demo — <b>SCRIPT_URL</b> belum diisi di js/config.js. Excel tetap bisa dicek, tapi belum bisa dipublikasikan.</div>
+
+  <main class="wrap admin-main">
+    <!-- LOGIN -->
+    <div class="card login" id="loginView">
+      <img src="assets/logo-livin-food.png" alt="Livin' Food">
+      <h2>Masuk Admin</h2>
+      <p>Masukkan kunci admin untuk meng-upload data terbaru.</p>
+      <form id="loginForm" autocomplete="off">
+        <label for="keyInput">Kunci admin</label>
+        <input type="password" id="keyInput" placeholder="LF-XXXXXXXX-0000" required>
+        <div class="err" id="loginErr"></div>
+        <button class="btn primary" type="submit" id="loginBtn">Masuk</button>
+      </form>
+    </div>
+
+    <!-- APP -->
+    <div class="stack-v hidden" id="appView">
+      <div class="card panel" id="currentCard">
+        <h3>Data yang sedang tayang</h3>
+        <div class="desc">Ini yang dilihat publik saat ini.</div>
+        <div id="currentBody"><div class="progress"><i></i></div></div>
+      </div>
+
+      <div class="card panel">
+        <h3>Upload Excel baru</h3>
+        <div class="desc">Gunakan file Excel dengan format yang sama (sheet <b>Dashboard</b> dan <b>Per MY &lt;bulan&gt;</b>). File dibaca di browser ini, lalu hanya hasil rekapnya yang dikirim.</div>
+        <input type="file" id="fileInput" accept=".xlsx,.xlsm,.xls" hidden>
+        <div class="drop" id="drop">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--brand-yellow)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15l3-3 3 3"/></svg>
+          <div class="big">Tarik & lepas file Excel di sini</div>
+          <div class="small">atau klik untuk memilih file (.xlsx)</div>
+        </div>
+        <div id="previewBody" class="stack-v" style="margin-top:16px"></div>
+      </div>
+
+      <div class="card panel">
+        <h3>Riwayat upload</h3>
+        <div class="desc">Setiap upload tercatat di sheet "Riwayat Upload" dan dipakai untuk grafik tren.</div>
+        <div id="historyBody"></div>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/parser.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>
