@@ -195,8 +195,8 @@
       if (!nama && !ado) continue;
       var rec = {};
       Object.keys(cols).forEach(function (key) {
-        if (key === 'nip') return; // NIP tidak ikut dipublikasikan
         var v = row[cols[key]];
+        if (key === 'nip') { rec._nip = normNip(v); return; } // NIP hanya dipakai internal, tidak dipublikasikan
         rec[key] = key === 'nama' ? nama : (TEXT_KEYS[key] ? txt(v) : num(v));
       });
       rows.push(rec);
@@ -204,6 +204,102 @@
     delete labels.nip;
     var title = txt((aoa[0] || [])[0]);
     return { rows: rows, labels: labels, title: title };
+  }
+
+  function normNip(v) { return v == null ? '' : String(typeof v === 'number' ? Math.round(v) : v).replace(/\.0+$/, '').trim(); }
+  /** Samakan nama ADO seperti di Excel: PROPER(), Bandung Barat/Timur -> Bandung */
+  function normAdo(v) {
+    var s = txt(v);
+    if (/^bandung/i.test(s)) return 'Bandung';
+    return s.toLowerCase().replace(/(^|[^a-z])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); });
+  }
+  function ymd(v, XLSX) {
+    if (v == null || v === '' || v === '-') return '';
+    if (typeof v === 'number' && v > 20000 && v < 80000) {
+      var d = XLSX.SSF.parse_date_code(v);
+      return d ? d.y + '-' + ('0' + d.m).slice(-2) + '-' + ('0' + d.d).slice(-2) : '';
+    }
+    if (v instanceof Date && !isNaN(v)) return v.getFullYear() + '-' + ('0' + (v.getMonth() + 1)).slice(-2) + '-' + ('0' + v.getDate()).slice(-2);
+    var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    return m ? m[1] + '-' + m[2] + '-' + m[3] : '';
+  }
+  var SP_CAT = { live: 'live', adaditracker: 'ada', tidakadaditracker: 'tidakAda', prosesreview: 'review', takeout: 'takeout', takedown: 'takedown', tidaklolos: 'tidakLolos' };
+
+  /**
+   * Rincian tiket per MY dari sheet "Data".
+   * Live bulan ini  = kolom "Live" berisi "Live <bulan ini>" (fallback: SHARE POINT = Live & tidak ada di sheet "Data <bulan lalu>").
+   * Tiket "Live <bulan lalu>" tidak dihitung (sama seperti Pipeline Des di Excel). Status = Reject masuk kategori reject.
+   * Kolom pribadi (HP, email, rekening, alamat, NIP, PIC) TIDAK diambil.
+   */
+  function parseTickets(XLSX, wb, dataName, prevName, curMonth, prevMonth, my, warnings) {
+    var aoa = sheetAoa(XLSX, wb.Sheets[dataName]);
+    var hdrRow = -1;
+    for (var r = 0; r < Math.min(aoa.length, 10); r++) {
+      if ((aoa[r] || []).some(function (x) { return norm(x) === 'ticketid'; })) { hdrRow = r; break; }
+    }
+    if (hdrRow < 0) { warnings.push('Sheet "' + dataName + '" tidak punya kolom "Ticket ID" — rincian tiket tidak dibuat.'); return null; }
+    var head = aoa[hdrRow], col = {};
+    var want = { ticketid: 'id', status: 'status', sharepoint: 'sp', ado: 'ado', nipmy: 'nip', merchant: 'merchant', dibuat: 'dibuat',
+      tanggalaktivasi: 'aktivasi', sumber: 'sumber', live: 'live' };
+    head.forEach(function (h, c) {
+      var n = norm(h);
+      if (want[n] && col[want[n]] == null) col[want[n]] = c;
+      if (col.kategori == null && /^kategoriresto/.test(n)) col.kategori = c;
+    });
+    if (col.id == null || col.nip == null || col.sp == null) { warnings.push('Kolom Ticket ID / NIP MY / SHARE POINT tidak lengkap di sheet "' + dataName + '" — rincian tiket tidak dibuat.'); return null; }
+
+    // Tiket yang sudah live bulan lalu (fallback bila kolom "Live" tidak ada)
+    var prevLive = null;
+    if (col.live == null && prevName && wb.Sheets[prevName]) {
+      prevLive = {};
+      var pa = sheetAoa(XLSX, wb.Sheets[prevName]), ph = pa[0] || [], pc = {};
+      ph.forEach(function (h, c) { var n = norm(h); if (pc[n] == null) pc[n] = c; });
+      for (var i = 1; i < pa.length; i++) {
+        var pr = pa[i] || [];
+        if (norm(pr[pc.sharepoint]) === 'live' && norm(pr[pc.status]) !== 'reject') prevLive[txt(pr[pc.ticketid])] = 1;
+      }
+    } else if (col.live == null) {
+      warnings.push('Kolom "Live" dan sheet "Data ' + (prevMonth || 'bulan lalu') + '" tidak ada — semua tiket Live ikut masuk rincian.');
+    }
+
+    var byNipAdo = {}, byNip = {};
+    my.rows.forEach(function (m, i) {
+      byNipAdo[m._nip + '|' + m.ado] = i;
+      byNip[m._nip] = byNip[m._nip] == null ? i : -1;
+    });
+    var reCur = curMonth ? new RegExp('^live' + curMonth) : null, rePrev = prevMonth ? new RegExp('^live' + prevMonth) : null;
+    var rows = [], unmatched = 0, dSumber = [], dKat = [];
+    function dictIdx(d, v) { var i = d.indexOf(v); if (i < 0) { d.push(v); i = d.length - 1; } return i; }
+    for (var j = hdrRow + 1; j < aoa.length; j++) {
+      var t = aoa[j] || [];
+      var id = txt(t[col.id]);
+      if (!id) continue;
+      var nip = normNip(t[col.nip]), ado = col.ado != null ? normAdo(t[col.ado]) : '';
+      var mi = byNipAdo[nip + '|' + ado];
+      if (mi == null && byNip[nip] >= 0) mi = byNip[nip];
+      if (mi == null || mi < 0) { unmatched++; continue; }
+      var isReject = norm(t[col.status]) === 'reject';
+      var liveMark = col.live != null ? norm(t[col.live]) : '';
+      var cat;
+      if (isReject) cat = 'reject';
+      else {
+        if (rePrev && rePrev.test(liveMark)) continue;          // live bulan lalu: tidak dihitung
+        if (prevLive && prevLive[id]) continue;
+        if (reCur && reCur.test(liveMark)) cat = 'live';
+        else cat = SP_CAT[norm(t[col.sp])] || 'lain';
+      }
+      rows.push([mi, id, txt(t[col.merchant]), cat, ymd(t[col.dibuat], XLSX), ymd(t[col.aktivasi], XLSX),
+        dictIdx(dSumber, col.sumber != null ? txt(t[col.sumber]) : ''), dictIdx(dKat, col.kategori != null ? txt(t[col.kategori]) : '')]);
+    }
+    // cek kecocokan dengan angka Per MY
+    var cnt = {};
+    rows.forEach(function (x) { var c = cnt[x[0]] || (cnt[x[0]] = { live: 0, reject: 0 }); if (x[3] === 'live') c.live++; if (x[3] === 'reject') c.reject++; });
+    var diff = 0;
+    my.rows.forEach(function (m, i) { var c = cnt[i] || { live: 0 }; if ((m.live || 0) !== c.live) diff++; });
+    if (diff) warnings.push(diff + ' MY punya jumlah tiket Live sedikit berbeda dari angka Per MY (biasanya karena tiket Live bulan lalu pindah MY). Angka di tabel tetap mengikuti Excel.');
+    if (unmatched) warnings.push(unmatched + ' tiket milik MY yang tidak ada di sheet Per MY — tidak ditampilkan di rincian.');
+    return { v: 1, cols: ['my', 'id', 'merchant', 'cat', 'dibuat', 'aktivasi', 'sumber', 'kategori'], dict: { sumber: dSumber, kategori: dKat },
+      rows: rows, month: curMonth, prevMonth: prevMonth };
   }
 
   function sheetAoa(XLSX, ws) {
@@ -227,8 +323,9 @@
     var dashName = names.filter(function (n) { return norm(n) === 'dashboard'; })[0] ||
       names.filter(function (n) { return /dashboard/i.test(n); })[0] || names[0];
     var myCandidates = names.filter(function (n) { return /^permy/.test(norm(n)); });
+    var dataCandidates = names.filter(function (n) { return /^data/.test(norm(n)); });
 
-    var wb = XLSX.read(data, { type: 'array', sheets: [dashName].concat(myCandidates) });
+    var wb = XLSX.read(data, { type: 'array', sheets: [dashName].concat(myCandidates, dataCandidates) });
     var aoa = sheetAoa(XLSX, wb.Sheets[dashName]);
 
     var titleCell = findCell(aoa, function (v) { return /dashboard monitoring/i.test(String(v)); });
@@ -262,6 +359,17 @@
       if (s && !s.total) warnings.push('Baris "Total" di tabel Per ' + k.toUpperCase() + ' tidak ditemukan; total dihitung otomatis.');
     });
 
+    // Rincian tiket (sheet "Data")
+    var tickets = null;
+    if (my) {
+      var prevMonth = monthToken(ado.labels.livePrev || '');
+      var dataName = names.filter(function (n) { return norm(n) === 'data'; })[0];
+      var prevName = prevMonth ? names.filter(function (n) { return monthToken(n) === prevMonth && /^data/.test(norm(n)); })[0] : null;
+      if (dataName) tickets = parseTickets(XLSX, wb, dataName, prevName, curMonth, prevMonth, my, warnings);
+      else warnings.push('Sheet "Data" tidak ditemukan — rincian tiket per MY tidak tersedia.');
+      my.rows.forEach(function (m) { delete m._nip; });
+    }
+
     var posisi = posCell ? txt(aoa[posCell.r][posCell.c]).replace(/^posisi data\s*:?\s*/i, '') : '';
     var payload = {
       version: 1,
@@ -271,7 +379,9 @@
         targetPerMy: targetPerMy,
         sheet: dashName,
         mySheet: myName || null,
-        month: curMonth
+        month: curMonth,
+        hasTickets: !!(tickets && tickets.rows.length),
+        ticketCount: tickets ? tickets.rows.length : 0
       },
       kpi: kpi,
       labels: ado.labels,
@@ -279,10 +389,11 @@
       dn: dn ? { rows: dn.rows, total: dn.total, labels: dn.labels } : null,
       rmm: rmm ? { rows: rmm.rows, total: rmm.total, labels: rmm.labels } : null,
       ado: { rows: ado.rows, total: ado.total, labels: ado.labels },
-      my: my
+      my: my,
+      tickets: tickets
     };
     return { payload: payload, warnings: warnings };
   }
 
-  return { parseWorkbook: parseWorkbook, _norm: norm, _num: num, cleanName: cleanName };
+  return { parseWorkbook: parseWorkbook, _norm: norm, _num: num, cleanName: cleanName, normAdo: normAdo };
 });
