@@ -172,13 +172,24 @@
   }
 
   /* ---------------- render: DN ---------------- */
-  function compBar(r, sm) {
-    var total = COMP.reduce(function (s, c) { return s + (isNum(r[c.k]) ? Math.max(0, r[c.k]) : 0); }, 0);
+  function compVal(r, c, liveKey) { var v = r[c.k === 'liveCur' ? (liveKey || 'liveCur') : c.k]; return isNum(v) ? Math.max(0, v) : 0; }
+  function compBar(r, sm, liveKey) {
+    var total = COMP.reduce(function (s, c) { return s + compVal(r, c, liveKey); }, 0);
     if (!total) return '';
     return '<div class="stack' + (sm ? ' sm' : '') + '">' + COMP.map(function (c) {
-      var v = isNum(r[c.k]) ? Math.max(0, r[c.k]) : 0;
+      var v = compVal(r, c, liveKey);
       if (!v) return '';
-      return '<span style="flex:' + v + ';background:' + c.c + '"' + tipAttr(compLabel(c.k), [[c.g, fInt(v)], ['Porsi', fPct(v / total)]]) + '></span>';
+      return '<span style="flex:' + v + ';background:' + c.c + '"' + tipAttr(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k), [[c.g, fInt(v)], ['Porsi', fPct(v / total)]]) + '></span>';
+    }).join('') + '</div>';
+  }
+  function compLegend(r, liveKey) {
+    var total = COMP.reduce(function (s, c) { return s + compVal(r, c, liveKey); }, 0), lastG = '';
+    return '<div class="legend">' + COMP.map(function (c) {
+      var g = c.g !== lastG ? '<div class="legend-group">' + esc(c.g === 'Live' ? 'Sudah live' : c.g === 'Pipeline' ? 'Pipeline (belum live)' : 'Drop') + '</div>' : '';
+      lastG = c.g;
+      var v = compVal(r, c, liveKey);
+      return g + '<div class="it"><i class="sw" style="background:' + c.c + '"></i><div><div class="nm">' + esc(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k)) + '</div>' +
+        '<div class="vv num">' + fInt(v) + '<small>' + fPct(div(v, total)) + '</small></div></div></div>';
     }).join('') + '</div>';
   }
 
@@ -216,17 +227,9 @@
   /* ---------------- render: komposisi + tren ---------------- */
   function renderCompTrend() {
     var d = state.data, tot = (d.ado && d.ado.total) || sumRows(d.ado.rows);
-    var gt = COMP.reduce(function (s, c) { return s + (isNum(tot[c.k]) ? Math.max(0, tot[c.k]) : 0); }, 0);
-    var lastG = '';
-    var legend = COMP.map(function (c) {
-      var g = c.g !== lastG ? '<div class="legend-group">' + esc(c.g === 'Live' ? 'Sudah live' : c.g === 'Pipeline' ? 'Pipeline (belum live)' : 'Drop') + '</div>' : '';
-      lastG = c.g;
-      return g + '<div class="it"><i class="sw" style="background:' + c.c + '"></i><div><div class="nm">' + esc(compLabel(c.k)) + '</div>' +
-        '<div class="vv num">' + fInt(tot[c.k]) + '<small>' + fPct(div(tot[c.k], gt)) + '</small></div></div></div>';
-    }).join('');
     var comp = '<div class="card panel"><h3>Komposisi Grand Total</h3>' +
       '<div class="desc">' + fInt(tot.grandTotal) + ' tiket non-reject: yang sudah live, masih pipeline, dan drop.</div>' +
-      compBar(tot) + '<div class="legend">' + legend + '</div>' +
+      compBar(tot) + compLegend(tot) +
       '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(tot.reject) + ' Reject</span> tidak masuk perhitungan Grand Total.</div></div>';
 
     var trend = '<div class="card panel"><h3>Tren ' + esc(L('liveCur', 'Total Live')) + '</h3>' +
@@ -299,9 +302,14 @@
     return cols;
   }
 
-  function cellHtml(k, r, isTotal) {
+  var CHEV = '<svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>';
+  function openBtn(type, key, inner, cls) {
+    return '<button type="button" class="link-name' + (cls ? ' ' + cls : '') + '" data-open="' + type + '" data-key="' + esc(key) + '" title="Lihat detail">' + inner + CHEV + '</button>';
+  }
+  function cellHtml(k, r, isTotal, tableId) {
     var v = r[k];
     if (k === '_rank') return isTotal ? '' : medal(v, true);
+    if (k === 'name' && tableId === 'ado' && !isTotal) return '<div class="name-cell">' + openBtn('ado', v, '<b>' + esc(v) + '</b>') + '</div>';
     if (k === 'name') return '<div class="name-cell"><b>' + esc(isTotal ? 'Total' : v) + '</b></div>';
     if (k === 'dn') return isTotal ? '' : '<span class="dn-tag">' + esc(v) + '</span>';
     if (k === 'rmm') return isTotal ? '' : '<span class="muted">' + esc(v) + '</span>';
@@ -341,7 +349,7 @@
       var pg = null;
       return cols.map(function (c) {
         var gs = pg !== null && c.group !== pg ? ' gs' : ''; pg = c.group;
-        return '<td class="' + (c.cls || '') + gs + '">' + cellHtml(c.k, r, isTotal) + '</td>';
+        return '<td class="' + (c.cls || '') + gs + '">' + cellHtml(c.k, r, isTotal, id) + '</td>';
       }).join('');
     }
     var body = rows.map(function (r) { return '<tr>' + row(r) + '</tr>'; }).join('') ||
@@ -360,13 +368,13 @@
   }
 
   /* ---------------- bar list ---------------- */
-  function barList(rows, sub) {
+  function barList(rows, sub, openType) {
     var maxAch = Math.max(1, Math.max.apply(null, rows.map(function (r) { return r.ach || 0; })));
     var scale = maxAch * 1.05;
     return '<div class="card barlist">' + rows.map(function (r) {
       var w = Math.max(0, Math.min(r.ach || 0, scale)) / scale * 100;
       return '<div class="brow">' + medal(r._rank) +
-        '<div class="who"><b>' + esc(r.name) + '</b><span>' + sub(r) + '</span></div>' +
+        '<div class="who">' + (openType ? openBtn(openType, r.name, '<b>' + esc(r.name) + '</b>') : '<b>' + esc(r.name) + '</b>') + '<span>' + sub(r) + '</span></div>' +
         '<div class="btrack"' + tipAttr(r.name, [[L('liveCur'), fInt(r.liveCur)], [L('target', 'Target'), fInt(r.target)], [L('grandTotal', 'Grand Total'), fInt(r.grandTotal)], [L('livePerMy', 'Live / MY'), fDec(r.livePerMy, 2)], [L('liveHariIni'), fInt(r.liveHariIni)]]) + '>' +
           '<div class="bg"></div><div class="fill" style="width:' + w.toFixed(1) + '%;background:' + statusColor(r.ach) + '"></div>' +
           '<div class="mark" style="left:' + (1 / scale * 100).toFixed(1) + '%"></div></div>' +
@@ -412,7 +420,7 @@
       '<select id="adoRmm"><option value="">Semua RMM</option>' + rmms.map(function (x) { return '<option ' + (state.ado.rmm === x ? 'selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>' +
       '<span class="count" id="adoCount"></span></div>';
     return '<section class="block" id="ado"><div class="sec-head"><div><h2>Per ADO <span class="tag">' + all.length + ' ADO</span></h2>' +
-      '<p>Format sama seperti tabel di Excel. Klik judul kolom untuk mengurutkan.</p></div>' + viewToggle('ado', state.adoView) + '</div>' +
+      '<p>Format sama seperti tabel di Excel. Klik nama ADO untuk melihat detail, klik judul kolom untuk mengurutkan.</p></div>' + viewToggle('ado', state.adoView) + '</div>' +
       filters + '<div id="adoBody"></div></section>';
   }
   function renderADOBody() {
@@ -420,7 +428,7 @@
     var filtered = rows.length !== d.ado.rows.length;
     var total = filtered ? sumRows(rows) : (d.ado.total || sumRows(rows));
     $('#adoBody').innerHTML = state.adoView === 'chart'
-      ? barList(rows, function (r) { return esc(r.dn) + ' · ' + esc(r.rmm) + ' · ' + fInt(r.jmlMy) + ' MY'; })
+      ? barList(rows, function (r) { return esc(r.dn) + ' · ' + esc(r.rmm) + ' · ' + fInt(r.jmlMy) + ' MY'; }, 'ado')
       : renderTable('ado', d.ado, 'ado', applySort(rows, state.ado), state.ado, total);
     $('#adoCount').textContent = rows.length + ' dari ' + d.ado.rows.length + ' ADO' + (filtered ? ' · total ikut filter' : '');
   }
@@ -439,7 +447,7 @@
     var dns = uniq(rows.map(function (r) { return r.dn; })).sort();
     var ados = uniq(rows.filter(function (r) { return !state.my.dn || r.dn === state.my.dn; }).map(function (r) { return r.ado; })).sort();
     return '<section class="block" id="my"><div class="sec-head"><div><h2>Per MY <span class="tag">' + fInt(rows.length) + ' MY</span></h2>' +
-      '<p>' + esc(d.my.labels.live || 'Live') + ' per MY. Target ' + fInt(tpm) + ' live per MY.</p></div>' +
+      '<p>' + esc(d.my.labels.live || 'Live') + ' per MY. Target ' + fInt(tpm) + ' live per MY. Klik nama MY atau ADO untuk melihat detail.</p></div>' +
       '<div class="status-legend">' + chip(1, fInt(hit) + ' MY capai target') + chip(0.8, fInt(rows.length - hit - zero) + ' MY berjalan') + chip(0, fInt(zero) + ' MY belum live') + '</div></div>' +
       '<div class="filters">' +
         '<label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>' +
@@ -483,9 +491,10 @@
         var gs = pgg !== null && c.group !== pgg ? ' gs' : ''; pgg = c.group;
         var v = r[c.k], h;
         if (c.k === '_no') h = '<span class="muted">' + (idx + 1) + '</span>';
-        else if (c.k === 'nama') h = '<b>' + esc(v) + '</b>';
+        else if (c.k === 'nama') h = openBtn('my', myKey(r), '<b>' + esc(v) + '</b>');
         else if (c.k === 'dn') h = '<span class="dn-tag">' + esc(v) + '</span>';
-        else if (c.k === 'ado' || c.k === 'rmm' || c.k === 'mm') h = '<span class="muted">' + esc(v) + '</span>';
+        else if (c.k === 'ado') h = openBtn('ado', v, esc(v), 'sub');
+        else if (c.k === 'rmm' || c.k === 'mm') h = '<span class="muted">' + esc(v) + '</span>';
         else if (c.k === 'pctLive') h = isNum(v) ? fPct(v) : '<span class="zero">–</span>';
         else if (c.k === 'liveVsTarget') h = pill(v, fPct(v, 0));
         else if (c.k === 'live') h = '<b style="color:' + statusColor(div(v, tpm)) + '">' + fInt(v) + '</b>';
@@ -498,6 +507,208 @@
     $('#myBody').innerHTML = '<div class="card table-card"><div class="tscroll"><table class="dt"><thead><tr class="g">' + gHtml + '</tr><tr class="h">' + hHtml + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       '<div class="table-foot"><span>Menampilkan ' + Math.min(s.limit, rows.length) + ' dari ' + rows.length + ' MY</span>' + more + '</div></div>';
     $('#myCount').textContent = rows.length + ' dari ' + d.my.rows.length + ' MY';
+  }
+
+  /* ---------------- panel detail (ADO & MY) ---------------- */
+  var detail = { stack: [] };
+  function myKey(r) { return (r.nama || '') + '|' + (r.ado || ''); }
+  function myRows() { var d = state.data; return d && d.my && d.my.rows ? d.my.rows : []; }
+  function myRanked() {
+    return myRows().slice().sort(function (a, b) { return (b.live || 0) - (a.live || 0) || (b.pipeline || 0) - (a.pipeline || 0); });
+  }
+
+  function ensureDrawer() {
+    if (document.getElementById('drawer')) return;
+    var ov = document.createElement('div'); ov.className = 'drawer-ov'; ov.id = 'drawerOv';
+    var dr = document.createElement('aside'); dr.className = 'drawer'; dr.id = 'drawer';
+    dr.setAttribute('role', 'dialog'); dr.setAttribute('aria-modal', 'true'); dr.setAttribute('aria-labelledby', 'drawerTitle');
+    dr.innerHTML = '<div class="drawer-head" id="drawerHead"></div><div class="drawer-body" id="drawerBody"></div>';
+    document.body.appendChild(ov); document.body.appendChild(dr);
+    ov.addEventListener('click', closeDetail);
+  }
+
+  function openDetail(type, key) {
+    ensureDrawer();
+    var top = detail.stack[detail.stack.length - 1];
+    if (top && top.type === type && top.key === key) return;
+    detail.stack.push({ type: type, key: key });
+    try { history.pushState({ lfDetail: detail.stack.length }, ''); } catch (e) { /* abaikan */ }
+    showDetail();
+  }
+  function closeDetail() {
+    var n = detail.stack.length;
+    if (!n) return;
+    detail.stack = [];
+    hideDrawer();
+    try { if (history.state && history.state.lfDetail) history.go(-n); } catch (e) { /* abaikan */ }
+  }
+  function backDetail() { try { history.back(); } catch (e) { detail.stack.pop(); detail.stack.length ? showDetail() : hideDrawer(); } }
+  window.addEventListener('popstate', function (e) {
+    var depth = (e.state && e.state.lfDetail) || 0;
+    if (depth < detail.stack.length) detail.stack.length = depth;
+    if (detail.stack.length) showDetail(); else hideDrawer();
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && detail.stack.length) closeDetail(); });
+
+  function hideDrawer() {
+    var dr = document.getElementById('drawer');
+    if (!dr) return;
+    dr.classList.remove('open'); document.getElementById('drawerOv').classList.remove('open');
+    document.body.classList.remove('no-scroll');
+  }
+  function showDetail() {
+    var cur = detail.stack[detail.stack.length - 1];
+    if (!cur || !state.data) return hideDrawer();
+    var html = cur.type === 'ado' ? adoDetail(cur.key) : myDetail(cur.key);
+    var head = document.getElementById('drawerHead'), body = document.getElementById('drawerBody');
+    var back = detail.stack.length > 1
+      ? '<button class="icon-btn" data-dback aria-label="Kembali"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>' : '';
+    head.innerHTML = back + '<div class="dh-text">' + html.head + '</div>' +
+      '<button class="icon-btn" data-dclose aria-label="Tutup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>';
+    body.innerHTML = html.body;
+    body.scrollTop = 0;
+    document.getElementById('drawer').classList.add('open'); document.getElementById('drawerOv').classList.add('open');
+    document.body.classList.add('no-scroll');
+    var c = head.querySelector('[data-dclose]'); if (c) c.focus({ preventScroll: true });
+  }
+
+  function statGrid(items) {
+    return '<div class="d-stats">' + items.map(function (s) {
+      return '<div><div class="v num"' + (s[2] ? ' style="color:' + s[2] + '"' : '') + '>' + s[1] + '</div><div class="l">' + esc(s[0]) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function progress(value, target, scaleMax, color, tip) {
+    var scale = Math.max(scaleMax, target) * 1.06, w = Math.max(0, Math.min(value || 0, scale)) / scale * 100;
+    return '<div class="pbar"' + (tip || '') + '><div class="fill" style="width:' + w.toFixed(1) + '%;background:' + color + '"></div>' +
+      '<div class="mark" style="left:' + (target / scale * 100).toFixed(1) + '%"></div></div>';
+  }
+  /** Bar pembanding: items = [{label, sub, v, fmt, me}] dengan garis target */
+  function compareBars(items, target, fmt, statusFn) {
+    var max = Math.max.apply(null, items.map(function (i) { return isNum(i.v) ? i.v : 0; }).concat([target])) * 1.08 || 1;
+    return '<div class="cmp">' + items.map(function (i) {
+      var w = Math.max(0, isNum(i.v) ? i.v : 0) / max * 100;
+      return '<div class="cmp-row' + (i.me ? ' me' : '') + '"><div class="cmp-l"><b>' + esc(i.label) + '</b>' + (i.sub ? '<span>' + esc(i.sub) + '</span>' : '') + '</div>' +
+        '<div class="btrack"><div class="bg"></div><div class="fill" style="width:' + w.toFixed(1) + '%;background:' + (i.me ? statusColor(statusFn(i.v)) : 'var(--text-3)') + '"></div>' +
+        '<div class="mark" style="left:' + (target / max * 100).toFixed(1) + '%"></div></div>' +
+        '<div class="cmp-v num">' + fmt(i.v) + '</div></div>';
+    }).join('') + '</div>';
+  }
+  function dSection(title, desc, inner) {
+    return '<section class="d-sec"><h4>' + esc(title) + '</h4>' + (desc ? '<p class="d-desc">' + desc + '</p>' : '') + inner + '</section>';
+  }
+
+  function adoDetail(name) {
+    var d = state.data, rows = withRank(d.ado.rows), r = rows.filter(function (x) { return x.name === name; })[0];
+    if (!r) return { head: '<div class="d-eyebrow">Detail ADO</div><h3 id="drawerTitle">' + esc(name) + '</h3>', body: '<div class="state">ADO ini tidak ada di data terbaru.</div>' };
+    var tpm = d.meta.targetPerMy || 10;
+    var dnRow = d.dn ? d.dn.rows.filter(function (x) { return x.name === r.dn; })[0] : null;
+    var rmmRow = d.rmm ? d.rmm.rows.filter(function (x) { return x.name === r.rmm; })[0] : null;
+    var tot = d.ado.total || sumRows(d.ado.rows);
+    var gap = (r.target || 0) - (r.liveCur || 0);
+    var dnRank = rows.filter(function (x) { return x.dn === r.dn; }).indexOf(r) + 1, dnCount = rows.filter(function (x) { return x.dn === r.dn; }).length;
+
+    var head = '<div class="d-eyebrow">Detail ADO</div><h3 id="drawerTitle">' + esc(r.name) + '</h3>' +
+      '<div class="d-sub"><span class="dn-tag">' + esc(r.dn) + '</span> RMM ' + esc(r.rmm) + '</div>';
+
+    var hero = '<div class="d-hero">' + medal(r._rank) +
+      '<div class="d-hero-main"><div class="d-big num">' + fPct(r.ach) + '</div><div class="d-cap">Achievement · ' + chip(r.ach) + '</div></div>' +
+      '<div class="d-rank"><b>#' + r._rank + '</b> dari ' + rows.length + ' ADO<br><b>#' + dnRank + '</b> dari ' + dnCount + ' ADO di ' + esc(r.dn) + '</div></div>' +
+      progress(r.ach, 1, Math.max(1, r.ach || 0), statusColor(r.ach), tipAttr(r.name, [[L('liveCur'), fInt(r.liveCur)], ['Target', fInt(r.target)]])) +
+      '<div class="pbar-cap"><span class="num">' + fInt(r.liveCur) + ' live dari target ' + fInt(r.target) + '</span><span class="num" style="color:' + (gap > 0 ? '#ffd166' : '#7de88e') + '">' +
+      (gap > 0 ? 'Kurang ' + fInt(gap) + ' live ke 100%' : 'Lebih ' + fInt(-gap) + ' dari target') + '</span></div>';
+
+    var stats = statGrid([
+      [L('quota', 'Quota MY LF'), fInt(r.quota)], [L('jmlMy', 'Jumlah MY'), fInt(r.jmlMy)],
+      [L('target', 'Target Akuisisi'), fInt(r.target)], [L('grandTotal', 'Grand Total'), fInt(r.grandTotal)],
+      [L('livePerMy', 'Live / MY'), fDec(r.livePerMy, 2), statusColor(div(r.livePerMy, tpm))], [L('livePrev', 'Live bulan lalu'), fInt(r.livePrev)],
+      [L('liveKemarin', 'Live s/d kemarin'), fInt(r.liveKemarin)], [L('liveHariIni', 'Live Hari Ini'), (r.liveHariIni > 0 ? '+' : '') + fInt(r.liveHariIni), r.liveHariIni > 0 ? '#7de88e' : '']
+    ]);
+
+    var cmp = compareBars([
+      { label: r.name, sub: 'ADO ini', v: r.ach, me: true },
+      rmmRow ? { label: 'RMM ' + rmmRow.name, sub: 'semua ADO di RMM ini', v: rmmRow.ach } : null,
+      dnRow ? { label: dnRow.name, sub: 'semua ADO di DN ini', v: dnRow.ach } : null,
+      { label: 'Total', sub: 'semua ' + rows.length + ' ADO', v: tot.ach }
+    ].filter(Boolean), 1, function (v) { return fPct(v); }, function (v) { return v; });
+
+    var comp = compBar(r) + compLegend(r) +
+      '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(r.reject) + ' Reject</span> tidak masuk Grand Total.</div>';
+
+    // daftar MY di ADO ini
+    var mys = myRanked().filter(function (m) { return m.ado === r.name; });
+    var myHtml = '';
+    if (mys.length) {
+      var hit = mys.filter(function (m) { return (m.live || 0) >= tpm; }).length, zero = mys.filter(function (m) { return !(m.live > 0); }).length;
+      var maxLive = Math.max(tpm, Math.max.apply(null, mys.map(function (m) { return m.live || 0; })));
+      myHtml = dSection('MY di ADO ini (' + mys.length + ')', 'Diurutkan dari ' + esc(d.my.labels.live || 'live') + ' tertinggi. Garis putih = target ' + fInt(tpm) + ' live per MY. Klik nama untuk detail.',
+        '<div class="status-legend" style="margin-bottom:10px">' + chip(1, hit + ' capai target') + chip(0.8, (mys.length - hit - zero) + ' berjalan') + chip(0, zero + ' belum live') + '</div>' +
+        '<div class="d-list">' + mys.map(function (m, i) {
+          var ratio = div(m.live, tpm), sc = maxLive * 1.06;
+          return '<div class="d-li"><span class="d-no">' + (i + 1) + '</span>' +
+            '<div class="d-li-main">' + openBtn('my', myKey(m), '<b>' + esc(m.nama) + '</b>') + '<span class="muted">MM: ' + esc(m.mm || '–') + '</span></div>' +
+            '<div class="btrack"' + tipAttr(m.nama, [['Live', fInt(m.live)], ['Pipeline', fInt(m.pipeline)], ['Live vs target', fPct(ratio, 0)]]) + '><div class="bg"></div>' +
+              '<div class="fill" style="width:' + (Math.max(0, m.live || 0) / sc * 100).toFixed(1) + '%;background:' + statusColor(ratio) + '"></div>' +
+              '<div class="mark" style="left:' + (tpm / sc * 100).toFixed(1) + '%"></div></div>' +
+            '<div class="d-li-v num"><b>' + fInt(m.live) + '</b><span>/ ' + fInt(m.pipeline) + ' pipeline</span></div></div>';
+        }).join('') + '</div>');
+    }
+
+    var body = hero +
+      dSection('Angka utama', '', stats) +
+      dSection('Achievement dibanding', 'Garis putih = target 100%.', cmp) +
+      dSection('Komposisi Grand Total', fInt(r.grandTotal) + ' tiket non-reject di ADO ini.', comp) +
+      myHtml;
+    return { head: head, body: body };
+  }
+
+  function myDetail(key) {
+    var d = state.data, all = myRows(), m = all.filter(function (x) { return myKey(x) === key; })[0];
+    if (!m) return { head: '<div class="d-eyebrow">Detail MY</div><h3 id="drawerTitle">MY</h3>', body: '<div class="state">MY ini tidak ada di data terbaru.</div>' };
+    var tpm = d.meta.targetPerMy || 10, ratio = m.liveVsTarget != null ? m.liveVsTarget : div(m.live, tpm);
+    var ranked = myRanked(), rank = ranked.indexOf(m) + 1;
+    var sameAdo = ranked.filter(function (x) { return x.ado === m.ado; }), adoRank = sameAdo.indexOf(m) + 1;
+    var avg = function (arr) { return arr.length ? arr.reduce(function (s, x) { return s + (x.live || 0); }, 0) / arr.length : null; };
+    var sameDn = all.filter(function (x) { return x.dn === m.dn; });
+    var gap = tpm - (m.live || 0);
+    var L2 = d.my.labels;
+
+    var head = '<div class="d-eyebrow">Detail MY</div><h3 id="drawerTitle">' + esc(m.nama) + '</h3>' +
+      '<div class="d-sub"><span class="dn-tag">' + esc(m.dn) + '</span> ADO ' + esc(m.ado) + '</div>';
+
+    var hero = '<div class="d-hero">' + medal(adoRank) +
+      '<div class="d-hero-main"><div class="d-big num">' + fInt(m.live) + '<small> / ' + fInt(tpm) + ' live</small></div>' +
+      '<div class="d-cap">' + esc(L2.liveVsTarget || 'Live vs Target') + ' ' + pill(ratio, fPct(ratio, 0)) + '</div></div>' +
+      '<div class="d-rank"><b>#' + adoRank + '</b> dari ' + sameAdo.length + ' MY di ' + esc(m.ado) + '<br><b>#' + rank + '</b> dari ' + ranked.length + ' MY total</div></div>' +
+      progress(m.live || 0, tpm, Math.max(tpm, m.live || 0), statusColor(ratio), tipAttr(m.nama, [['Live', fInt(m.live)], ['Target', fInt(tpm)]])) +
+      '<div class="pbar-cap"><span class="num">Target ' + fInt(tpm) + ' live per MY</span><span class="num" style="color:' + (gap > 0 ? '#ffd166' : '#7de88e') + '">' +
+      (gap > 0 ? 'Kurang ' + fInt(gap) + ' live' : (gap === 0 ? 'Tepat target' : 'Lebih ' + fInt(-gap) + ' dari target')) + '</span></div>';
+
+    var stats = statGrid([
+      [L2.pipeline || 'Pipeline', fInt(m.pipeline)], [L2.live || 'Live', fInt(m.live), statusColor(ratio)],
+      [L2.pctLive ? L2.pctLive + ' (live ÷ pipeline)' : '% Live', fPct(m.pctLive)], [L2.reject || 'Reject', fInt(m.reject), m.reject > 0 ? '#ff9a9b' : '']
+    ]);
+
+    var info = '<div class="d-info">' +
+      '<div><span>ADO</span>' + openBtn('ado', m.ado, '<b>' + esc(m.ado) + '</b>') + '</div>' +
+      '<div><span>DN</span><b>' + esc(m.dn || '–') + '</b></div>' +
+      '<div><span>RMM</span><b>' + esc(m.rmm || '–') + '</b></div>' +
+      '<div><span>MM</span><b>' + esc(m.mm || '–') + '</b></div></div>';
+
+    var cmp = compareBars([
+      { label: m.nama, sub: 'MY ini', v: m.live || 0, me: true },
+      { label: 'Rata-rata ' + m.ado, sub: sameAdo.length + ' MY', v: avg(sameAdo) },
+      { label: 'Rata-rata ' + m.dn, sub: sameDn.length + ' MY', v: avg(sameDn) },
+      { label: 'Rata-rata total', sub: all.length + ' MY', v: avg(all) }
+    ], tpm, function (v) { return fDec(v, 1); }, function (v) { return div(v, tpm); });
+
+    var comp = compBar(m, false, 'live') + compLegend(m, 'live') +
+      (m.reject > 0 ? '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(m.reject) + ' Reject</span> tidak dihitung.</div>' : '');
+
+    var body = hero + dSection('Info', '', info) + dSection('Angka utama', '', stats) +
+      dSection('Rincian status tiket', fInt(m.pipeline) + ' tiket ' + esc((L2.pipeline || 'pipeline').toLowerCase()) + ': sudah live, masih pipeline, dan drop.', comp) +
+      dSection('Live dibanding rata-rata', 'Garis putih = target ' + fInt(tpm) + ' live per MY.', cmp) +
+      '<div class="d-foot">' + openBtn('ado', m.ado, 'Lihat semua MY di ADO ' + esc(m.ado), 'btn-like') + '</div>';
+    return { head: head, body: body };
   }
 
   /* ---------------- cara hitung ---------------- */
@@ -536,13 +747,14 @@
     if (state.data.my && state.data.my.rows && state.data.my.rows.length) renderMYBody();
     else { var a = document.querySelector('.subnav a[href="#my"]'); if (a) a.classList.add('hidden'); }
     if (!state.animated) { countUp(); state.animated = true; }
+    if (detail.stack.length) showDetail();
     setupSpy();
   }
 
   function countUp() {
     document.querySelectorAll('[data-count]').forEach(function (el) {
       var to = parseFloat(el.dataset.count), dec = +el.dataset.dec || 0, suf = el.dataset.suffix || '', t0 = performance.now();
-      if (!isFinite(to) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if (!isFinite(to) || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
       (function step(t) {
         var p = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - p, 3);
         el.textContent = (to * e).toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suf;
@@ -554,6 +766,10 @@
   /* ---------------- interaksi ---------------- */
   document.addEventListener('click', function (e) {
     var t = e.target;
+    var op = t.closest('[data-open]');
+    if (op) { e.preventDefault(); openDetail(op.dataset.open, op.dataset.key); return; }
+    if (t.closest('[data-dclose]')) { closeDetail(); return; }
+    if (t.closest('[data-dback]')) { backDetail(); return; }
     var th = t.closest('th[data-sort]');
     if (th) {
       var id = th.dataset.table, k = th.dataset.sort, s = state[id];
