@@ -4,7 +4,7 @@
  *              Kosongkan ('') untuk mode demo (pakai data/sample.json).
  */
 window.LF_CONFIG = {
-  SCRIPT_URL: '',
+  SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxDHTcuw4wmnxTu7Frmc1kFnWJSjN65vN8xIEPKJBu_j65R8ZmYbLXyACrg5-4ZDU03yA/exec',
 
   // Zona waktu untuk menampilkan "Terakhir diperbarui"
   TIMEZONE: 'Asia/Jakarta',
