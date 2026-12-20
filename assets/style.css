@@ -491,3 +491,61 @@ body.no-scroll { overflow: hidden; }
   .d-rank { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .drawer, .drawer-ov { transition: none; } }
+
+/* ---------- Rincian tiket (klik angka di detail MY) ---------- */
+.d-stat-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; background: var(--surface); padding: 11px 12px; display: flex; flex-direction: column;
+  position: relative; transition: background .15s;
+}
+.d-stat-btn:hover { background: var(--surface-2); }
+.d-stat-btn:focus-visible { outline: 2px solid var(--brand-yellow); outline-offset: -2px; }
+.d-stat-btn .v { font-size: 18px; font-weight: 800; }
+.d-stat-btn .l { font-size: 11px; color: var(--text-2); line-height: 1.3; margin-top: 2px; }
+.d-stat-btn .more { display: inline-flex; align-items: center; gap: 2px; margin-top: 6px; font-size: 11px; font-weight: 700; color: var(--brand-yellow); }
+.d-stat-btn .more .chev { opacity: 1; }
+.legend .it.clk {
+  all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 9px; align-items: flex-start; padding: 6px 8px; margin: -6px -8px;
+  border-radius: 10px; transition: background .15s;
+}
+.legend .it.clk:hover { background: rgba(255, 255, 255, .05); }
+.legend .it.clk:focus-visible { outline: 2px solid var(--brand-yellow); }
+.legend .it.clk .chev { color: var(--brand-yellow); margin: 2px 0 0 auto; flex: none; }
+.legend .it.clk .nm { text-decoration: underline dashed rgba(255, 183, 0, .45); text-underline-offset: 3px; }
+
+.tix-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px 12px; padding: 0 20px 2px; }
+.tix-chips::-webkit-scrollbar { display: none; }
+.tix-chip {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; flex: none;
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--text-2); border-radius: 999px; padding: 6px 12px; font-weight: 700; font-size: 12.5px;
+}
+.tix-chip .sw { width: 9px; height: 9px; border-radius: 3px; }
+.tix-chip b { color: var(--text); }
+.tix-chip.on { background: var(--brand-yellow); border-color: var(--brand-yellow); color: #1a1200; }
+.tix-chip.on b { color: #1a1200; }
+.tix-search { display: block; max-width: none; margin-bottom: 10px; }
+.tix-search input { width: 100%; }
+.tix-note { background: var(--warn-bg); border: 1px solid rgba(251, 179, 21, .3); color: #ffd772; border-radius: 12px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 10px; }
+.tix-sum { color: var(--text-3); font-size: 12.5px; margin: 4px 0 10px; }
+.tix-sum b { color: var(--text); font-size: 14px; }
+.tix-list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.tix-day {
+  display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #0f1d45;
+  font-size: 11.5px; font-weight: 700; color: var(--brand-yellow); letter-spacing: .02em; border-bottom: 1px solid var(--line);
+  position: sticky; top: -18px; z-index: 1;
+}
+.tix-day b { color: var(--text-2); font-weight: 800; }
+.tix-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.tix-item:last-child { border-bottom: 0; }
+.tix-item > .sw { width: 9px; height: 9px; border-radius: 3px; margin-top: 5px; flex: none; }
+.tix-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tix-main b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
+.tix-main span { font-size: 11.5px; color: var(--text-3); overflow-wrap: anywhere; }
+.tix-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 11.5px; color: var(--text-2); white-space: nowrap; text-align: right; }
+.tix-tag { font-size: 10.5px; font-weight: 700; background: var(--surface-3); color: var(--text); border-radius: 6px; padding: 1px 7px; }
+.drawer-body .progress { height: 6px; background: var(--track); border-radius: 99px; overflow: hidden; }
+.drawer-body .progress i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, var(--brand-yellow), var(--brand-orange)); border-radius: 99px; animation: indet 1.1s ease-in-out infinite; }
+@keyframes indet { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+@media (max-width: 640px) {
+  .tix-chips { margin: 0 -14px 12px; padding: 0 14px 2px; }
+  .tix-day { top: -16px; }
+}
