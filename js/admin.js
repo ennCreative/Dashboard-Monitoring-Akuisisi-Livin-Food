@@ -137,7 +137,8 @@
       (res.warnings.length ? '<div class="warn-box"><b>Perhatian:</b><ul>' + res.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>'
         : '<div class="ok-box">✓ Format sesuai. Periksa ringkasan di bawah sebelum dipublikasikan.</div>') +
       '<div class="counts">' + (p.dn ? '<span>' + p.dn.rows.length + ' DN</span>' : '') + (p.rmm ? '<span>' + p.rmm.rows.length + ' RMM</span>' : '') +
-        '<span>' + p.ado.rows.length + ' ADO</span>' + (p.my ? '<span>' + p.my.rows.length + ' MY</span>' : '') + '</div>' +
+        '<span>' + p.ado.rows.length + ' ADO</span>' + (p.my ? '<span>' + p.my.rows.length + ' MY</span>' : '') +
+        (p.tickets ? '<span>' + fInt(p.tickets.rows.length) + ' tiket (rincian per MY)</span>' : '') + '</div>' +
       kpiGrid(k) +
       '<div><div class="meta-line" style="margin-bottom:8px">5 ADO teratas (Achievement)</div><div class="card table-card"><div class="tscroll"><table class="dt"><thead><tr class="h" style="top:0">' +
         '<th class="l" style="top:0">ADO</th><th class="l" style="top:0">DN</th><th style="top:0">Target</th><th style="top:0">Total Live</th><th style="top:0">Achievement</th></tr></thead><tbody>' +
