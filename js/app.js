@@ -14,7 +14,8 @@
     ado: { q: '', dn: '', rmm: '', sort: null, dir: -1 },
     rmm: { sort: null, dir: -1 },
     my: { q: '', dn: '', ado: '', sort: 'live', dir: -1, limit: 30 },
-    animated: false
+    animated: false,
+    tickets: null, ticketsP: null, ticketsErr: null, tixByMy: null
   };
 
   /* ---------------- util ---------------- */
@@ -182,14 +183,16 @@
       return '<span style="flex:' + v + ';background:' + c.c + '"' + tipAttr(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k), [[c.g, fInt(v)], ['Porsi', fPct(v / total)]]) + '></span>';
     }).join('') + '</div>';
   }
-  function compLegend(r, liveKey) {
+  var COMP_CAT = { liveCur: 'live', adaTracker: 'ada', tidakAdaTracker: 'tidakAda', prosesReview: 'review', takeout: 'takeout', takedown: 'takedown', tidakLolos: 'tidakLolos' };
+  function compLegend(r, liveKey, opener) {
     var total = COMP.reduce(function (s, c) { return s + compVal(r, c, liveKey); }, 0), lastG = '';
     return '<div class="legend">' + COMP.map(function (c) {
       var g = c.g !== lastG ? '<div class="legend-group">' + esc(c.g === 'Live' ? 'Sudah live' : c.g === 'Pipeline' ? 'Pipeline (belum live)' : 'Drop') + '</div>' : '';
       lastG = c.g;
       var v = compVal(r, c, liveKey);
-      return g + '<div class="it"><i class="sw" style="background:' + c.c + '"></i><div><div class="nm">' + esc(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k)) + '</div>' +
-        '<div class="vv num">' + fInt(v) + '<small>' + fPct(div(v, total)) + '</small></div></div></div>';
+      var inner = '<i class="sw" style="background:' + c.c + '"></i><div><div class="nm">' + esc(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k)) + '</div>' +
+        '<div class="vv num">' + fInt(v) + '<small>' + fPct(div(v, total)) + '</small></div></div>';
+      return g + (opener && v > 0 ? '<button type="button" class="it clk"' + opener(COMP_CAT[c.k]) + ' title="Lihat rincian">' + inner + CHEV + '</button>' : '<div class="it">' + inner + '</div>');
     }).join('') + '</div>';
   }
 
@@ -532,6 +535,7 @@
     var top = detail.stack[detail.stack.length - 1];
     if (top && top.type === type && top.key === key) return;
     detail.stack.push({ type: type, key: key });
+    if (type === 'tickets') detail.tq = '';
     try { history.pushState({ lfDetail: detail.stack.length }, ''); } catch (e) { /* abaikan */ }
     showDetail();
   }
@@ -559,14 +563,18 @@
   function showDetail() {
     var cur = detail.stack[detail.stack.length - 1];
     if (!cur || !state.data) return hideDrawer();
-    var html = cur.type === 'ado' ? adoDetail(cur.key) : myDetail(cur.key);
+    var html = cur.type === 'ado' ? adoDetail(cur.key) : cur.type === 'tickets' ? ticketsDetail(cur.key) : myDetail(cur.key);
     var head = document.getElementById('drawerHead'), body = document.getElementById('drawerBody');
     var back = detail.stack.length > 1
       ? '<button class="icon-btn" data-dback aria-label="Kembali"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>' : '';
     head.innerHTML = back + '<div class="dh-text">' + html.head + '</div>' +
       '<button class="icon-btn" data-dclose aria-label="Tutup"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>';
+    var keepScroll = cur.type === 'tickets' && detail.lastShown === cur.type + cur.key;
+    var st = body.scrollTop;
     body.innerHTML = html.body;
-    body.scrollTop = 0;
+    body.scrollTop = keepScroll ? st : 0;
+    detail.lastShown = cur.type + cur.key;
+    if (html.after) html.after();
     document.getElementById('drawer').classList.add('open'); document.getElementById('drawerOv').classList.add('open');
     document.body.classList.add('no-scroll');
     var c = head.querySelector('[data-dclose]'); if (c) c.focus({ preventScroll: true });
@@ -574,7 +582,8 @@
 
   function statGrid(items) {
     return '<div class="d-stats">' + items.map(function (s) {
-      return '<div><div class="v num"' + (s[2] ? ' style="color:' + s[2] + '"' : '') + '>' + s[1] + '</div><div class="l">' + esc(s[0]) + '</div></div>';
+      var inner = '<div class="v num"' + (s[2] ? ' style="color:' + s[2] + '"' : '') + '>' + s[1] + '</div><div class="l">' + esc(s[0]) + '</div>';
+      return s[3] ? '<button type="button" class="d-stat-btn"' + s[3] + '>' + inner + '<span class="more">Rincian ' + CHEV + '</span></button>' : '<div>' + inner + '</div>';
     }).join('') + '</div>';
   }
   function progress(value, target, scaleMax, color, tip) {
@@ -683,9 +692,13 @@
       '<div class="pbar-cap"><span class="num">Target ' + fInt(tpm) + ' live per MY</span><span class="num" style="color:' + (gap > 0 ? '#ffd166' : '#7de88e') + '">' +
       (gap > 0 ? 'Kurang ' + fInt(gap) + ' live' : (gap === 0 ? 'Tepat target' : 'Lebih ' + fInt(-gap) + ' dari target')) + '</span></div>';
 
+    var canTix = hasTickets();
+    var op = function (cat) { return canTix ? ' data-open="tickets" data-key="' + esc(tixKey(key, cat)) + '"' : ''; };
     var stats = statGrid([
-      [L2.pipeline || 'Pipeline', fInt(m.pipeline)], [L2.live || 'Live', fInt(m.live), statusColor(ratio)],
-      [L2.pctLive ? L2.pctLive + ' (live ÷ pipeline)' : '% Live', fPct(m.pctLive)], [L2.reject || 'Reject', fInt(m.reject), m.reject > 0 ? '#ff9a9b' : '']
+      [L2.pipeline || 'Pipeline', fInt(m.pipeline), '', m.pipeline > 0 ? op('all') : ''],
+      [L2.live || 'Live', fInt(m.live), statusColor(ratio), m.live > 0 ? op('live') : ''],
+      [L2.pctLive ? L2.pctLive + ' (live ÷ pipeline)' : '% Live', fPct(m.pctLive)],
+      [L2.reject || 'Reject', fInt(m.reject), m.reject > 0 ? '#ff9a9b' : '', m.reject > 0 ? op('reject') : '']
     ]);
 
     var info = '<div class="d-info">' +
@@ -701,14 +714,148 @@
       { label: 'Rata-rata total', sub: all.length + ' MY', v: avg(all) }
     ], tpm, function (v) { return fDec(v, 1); }, function (v) { return div(v, tpm); });
 
-    var comp = compBar(m, false, 'live') + compLegend(m, 'live') +
+    var comp = compBar(m, false, 'live') + compLegend(m, 'live', canTix ? op : null) +
       (m.reject > 0 ? '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(m.reject) + ' Reject</span> tidak dihitung.</div>' : '');
 
-    var body = hero + dSection('Info', '', info) + dSection('Angka utama', '', stats) +
-      dSection('Rincian status tiket', fInt(m.pipeline) + ' tiket ' + esc((L2.pipeline || 'pipeline').toLowerCase()) + ': sudah live, masih pipeline, dan drop.', comp) +
+    var body = hero + dSection('Info', '', info) +
+      dSection('Angka utama', canTix ? 'Klik angka untuk melihat daftar merchant-nya.' : '', stats) +
+      dSection('Rincian status tiket', fInt(m.pipeline) + ' tiket ' + esc((L2.pipeline || 'pipeline').toLowerCase()) + ': sudah live, masih pipeline, dan drop.' + (canTix ? ' Klik status untuk melihat daftar merchant.' : ''), comp) +
       dSection('Live dibanding rata-rata', 'Garis putih = target ' + fInt(tpm) + ' live per MY.', cmp) +
       '<div class="d-foot">' + openBtn('ado', m.ado, 'Lihat semua MY di ADO ' + esc(m.ado), 'btn-like') + '</div>';
     return { head: head, body: body };
+  }
+
+
+  /* ---------------- rincian tiket per MY ---------------- */
+  var TIX_SEP = '#~';
+  var CAT = {
+    all: { label: 'Semua pipeline', c: 'var(--text-2)' },
+    live: { label: 'Live', c: 'var(--s1)' },
+    ada: { label: 'Ada di Tracker', c: 'var(--s2)' },
+    tidakAda: { label: 'Tidak Ada di Tracker', c: 'var(--s3)' },
+    review: { label: 'Proses Review', c: 'var(--s4)' },
+    takeout: { label: 'Takeout', c: 'var(--s5)' },
+    takedown: { label: 'Takedown', c: 'var(--s6)' },
+    tidakLolos: { label: 'Tidak Lolos', c: 'var(--s7)' },
+    reject: { label: 'Reject', c: 'var(--bad)' },
+    lain: { label: 'Lainnya', c: 'var(--text-3)' }
+  };
+  var CAT_ORDER = ['all', 'live', 'ada', 'tidakAda', 'review', 'takeout', 'takedown', 'tidakLolos', 'reject', 'lain'];
+  function catLabel(cat) {
+    var L2 = (state.data && state.data.my && state.data.my.labels) || {};
+    if (cat === 'live') return L2.live || 'Live';
+    if (cat === 'all') return L2.pipeline || 'Semua pipeline';
+    if (cat === 'reject') return 'Reject';
+    return (CAT[cat] || CAT.lain).label;
+  }
+  function hasTickets() { var d = state.data; return !!(d && ((d.meta && d.meta.hasTickets) || d.tickets)); }
+  function tixKey(myk, cat) { return myk + TIX_SEP + cat; }
+
+  function loadTickets() {
+    if (state.tickets) return Promise.resolve(state.tickets);
+    if (state.ticketsP) return state.ticketsP;
+    if (state.data && state.data.tickets) { setTickets(state.data.tickets); return Promise.resolve(state.tickets); }
+    state.ticketsErr = null;
+    var url = DEMO ? 'data/tickets.json?t=' + Date.now() : CFG.SCRIPT_URL + (CFG.SCRIPT_URL.indexOf('?') > -1 ? '&' : '?') + 'action=tickets&t=' + Date.now();
+    state.ticketsP = fetch(url, { cache: 'no-store' })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (j) {
+        if (!j.ok) throw new Error(/tidak dikenal/i.test(j.error || '') ? 'Server belum mendukung rincian tiket. Admin perlu memperbarui Apps Script lalu upload ulang Excel.' : (j.error || 'Gagal memuat rincian'));
+        if (!j.tickets) throw new Error('Rincian tiket belum tersedia. Admin perlu upload ulang Excel.');
+        setTickets(j.tickets);
+        return state.tickets;
+      })
+      .catch(function (e) { state.ticketsErr = e.message; throw e; })
+      .finally(function () { state.ticketsP = null; });
+    return state.ticketsP;
+  }
+  function setTickets(t) {
+    state.tickets = t;
+    var by = {};
+    (t.rows || []).forEach(function (r) { (by[r[0]] || (by[r[0]] = [])).push(r); });
+    state.tixByMy = by;
+  }
+  function tixDate(s, withYear) {
+    if (!s) return '';
+    var p = s.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return d.toLocaleDateString('id-ID', withYear ? { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+  }
+
+  function ticketsDetail(key) {
+    var i = key.lastIndexOf(TIX_SEP), mk = key.slice(0, i), cat = key.slice(i + TIX_SEP.length);
+    var d = state.data, all = myRows(), m = all.filter(function (x) { return myKey(x) === mk; })[0];
+    var title = catLabel(cat);
+    var head = '<div class="d-eyebrow">Rincian tiket</div><h3 id="drawerTitle">' + esc(title) + '</h3>' +
+      (m ? '<div class="d-sub">' + esc(m.nama) + ' · ADO ' + esc(m.ado) + '</div>' : '');
+    if (!m) return { head: head, body: '<div class="state">MY ini tidak ada di data terbaru.</div>' };
+
+    if (!state.tickets) {
+      if (state.ticketsErr && !state.ticketsP) {
+        return { head: head, body: '<div class="state"><p>' + esc(state.ticketsErr) + '</p><button class="btn" data-tretry>Coba lagi</button></div>' };
+      }
+      var me = detail.stack[detail.stack.length - 1];
+      loadTickets().then(function () { if (detail.stack[detail.stack.length - 1] === me) showDetail(); },
+        function () { if (detail.stack[detail.stack.length - 1] === me) showDetail(); });
+      return { head: head, body: '<div class="state"><div class="progress" style="max-width:220px;margin:0 auto 12px"><i></i></div>Memuat daftar merchant…</div>' };
+    }
+
+    var t = state.tickets, dict = t.dict || {}, idx = d.my.rows.indexOf(m);
+    var list = (state.tixByMy[idx] || []);
+    var counts = { all: 0 };
+    list.forEach(function (r) { counts[r[3]] = (counts[r[3]] || 0) + 1; if (r[3] !== 'reject') counts.all++; });
+    var chips = CAT_ORDER.filter(function (c) { return counts[c] > 0 || c === cat; }).map(function (c) {
+      return '<button type="button" class="tix-chip' + (c === cat ? ' on' : '') + '" data-tcat="' + c + '">' +
+        (c !== 'all' ? '<i class="sw" style="background:' + CAT[c].c + '"></i>' : '') + esc(catLabel(c)) + ' <b class="num">' + fInt(counts[c] || 0) + '</b></button>';
+    }).join('');
+
+    var expected = { live: m.live, reject: m.reject, all: m.pipeline }[cat];
+    var note = isNum(expected) && expected !== (counts[cat] || 0)
+      ? '<div class="tix-note">Angka di Excel: <b>' + fInt(expected) + '</b>, daftar tiket: <b>' + fInt(counts[cat] || 0) + '</b>. Selisih biasanya karena tiket yang sudah live bulan lalu tercatat di MY lain.</div>' : '';
+
+    var body = '<div class="tix-chips">' + chips + '</div>' +
+      '<label class="search tix-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>' +
+      '<input type="search" id="tixQ" placeholder="Cari merchant / ticket ID…" value="' + esc(detail.tq || '') + '"></label>' +
+      note + '<div id="tixList"></div>';
+
+    var render = function () {
+      var q = (detail.tq || '').trim().toLowerCase();
+      var useAkt = cat === 'live';
+      var rows = list.filter(function (r) {
+        if (cat === 'all' ? r[3] === 'reject' : r[3] !== cat) return false;
+        if (q && (r[2] + ' ' + r[1]).toLowerCase().indexOf(q) === -1) return false;
+        return true;
+      }).sort(function (a, b) {
+        var x = (useAkt ? a[5] : a[4]) || '', y = (useAkt ? b[5] : b[4]) || '';
+        return x < y ? 1 : x > y ? -1 : String(a[2]).localeCompare(String(b[2]), 'id');
+      });
+      var html = '<div class="tix-sum"><b class="num">' + fInt(rows.length) + '</b> merchant' + (q ? ' cocok dengan pencarian' : '') +
+        ' · diurutkan dari tanggal ' + (useAkt ? 'aktivasi' : 'dibuat') + ' terbaru</div>';
+      if (!rows.length) html += '<div class="state" style="padding:30px 10px">Tidak ada tiket.</div>';
+      var lastD = null, groupHtml = '';
+      rows.forEach(function (r) {
+        var dt = (useAkt ? r[5] : r[4]) || '';
+        if (dt !== lastD) {
+          var n = rows.filter(function (x) { return ((useAkt ? x[5] : x[4]) || '') === dt; }).length;
+          groupHtml += '<div class="tix-day"><span>' + (dt ? esc(tixDate(dt, true)) : 'Tanpa tanggal') + '</span><b class="num">' + n + '</b></div>';
+          lastD = dt;
+        }
+        var src = (dict.sumber || [])[r[6]] || '', kat = (dict.kategori || [])[r[7]] || '';
+        var sub = [r[1], src, kat].filter(Boolean).map(esc).join(' · ');
+        var dates = useAkt ? (r[4] ? 'Dibuat ' + tixDate(r[4]) : '')
+          : (r[5] ? 'Aktivasi ' + tixDate(r[5]) : '');
+        groupHtml += '<div class="tix-item"><i class="sw" style="background:' + (CAT[r[3]] || CAT.lain).c + '"></i>' +
+          '<div class="tix-main"><b>' + esc(r[2] || '(tanpa nama)') + '</b><span>' + sub + '</span></div>' +
+          '<div class="tix-side">' + (cat === 'all' ? '<span class="tix-tag">' + esc(catLabel(r[3])) + '</span>' : '') + '<span>' + esc(dates) + '</span></div></div>';
+      });
+      document.getElementById('tixList').innerHTML = html + '<div class="tix-list">' + groupHtml + '</div>';
+    };
+    detail.renderTix = render;
+    var after = function () {
+      render();
+      var box = document.querySelector('.tix-chips'), on = box && box.querySelector('.tix-chip.on');
+      if (on) box.scrollLeft = Math.max(0, on.offsetLeft - box.clientWidth / 2 + on.offsetWidth / 2);
+    };
+    return { head: head, body: body, after: after };
   }
 
   /* ---------------- cara hitung ---------------- */
@@ -770,6 +917,13 @@
     if (op) { e.preventDefault(); openDetail(op.dataset.open, op.dataset.key); return; }
     if (t.closest('[data-dclose]')) { closeDetail(); return; }
     if (t.closest('[data-dback]')) { backDetail(); return; }
+    var tc = t.closest('[data-tcat]');
+    if (tc) {
+      var top = detail.stack[detail.stack.length - 1];
+      if (top && top.type === 'tickets') { var k = top.key; top.key = k.slice(0, k.lastIndexOf(TIX_SEP)) + TIX_SEP + tc.dataset.tcat; detail.lastShown = null; showDetail(); }
+      return;
+    }
+    if (t.closest('[data-tretry]')) { state.ticketsErr = null; showDetail(); return; }
     var th = t.closest('th[data-sort]');
     if (th) {
       var id = th.dataset.table, k = th.dataset.sort, s = state[id];
@@ -796,6 +950,7 @@
   document.addEventListener('input', function (e) {
     if (e.target.id === 'adoQ') { state.ado.q = e.target.value; renderADOBody(); }
     if (e.target.id === 'myQ') { state.my.q = e.target.value; state.my.limit = 30; renderMYBody(); }
+    if (e.target.id === 'tixQ') { detail.tq = e.target.value; if (detail.renderTix) detail.renderTix(); }
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'adoRmm') { state.ado.rmm = e.target.value; renderADOBody(); }
@@ -868,6 +1023,7 @@
         if (!j.ok) throw new Error(j.error || 'Gagal memuat data');
         var newAt = j.data && j.data.meta ? j.data.meta.updatedAt : null;
         var changed = newAt !== state.updatedAt || (j.history || []).length !== state.history.length;
+        if (newAt !== state.updatedAt) { state.tickets = null; state.tixByMy = null; state.ticketsErr = null; }
         state.data = j.data; state.history = j.history || []; state.updatedAt = newAt;
         if (changed || manual) {
           var y = window.scrollY; render(); window.scrollTo(0, y);
