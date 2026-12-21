@@ -549,3 +549,41 @@ body.no-scroll { overflow: hidden; }
   .tix-chips { margin: 0 -14px 12px; padding: 0 14px 2px; }
   .tix-day { top: -16px; }
 }
+
+/* ---------- Pipeline (belum live) & rincian merchant per ADO / region ---------- */
+.legend-group.clk {
+  all: unset; box-sizing: border-box; grid-column: 1 / -1; cursor: pointer; display: flex; align-items: center; gap: 4px;
+  font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; color: var(--brand-yellow);
+  border-top: 1px solid var(--line); padding-top: 10px; margin-top: 2px;
+}
+.legend-group.clk:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.legend-group.clk:hover { color: #ffd772; }
+.legend-group.clk .chev { opacity: 1; }
+.tix-cta {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 100%; margin-top: 16px; display: grid; grid-template-columns: 1fr auto; align-items: center;
+  column-gap: 10px; row-gap: 3px; padding: 13px 14px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(255, 183, 0, .14), rgba(244, 116, 11, .10)); border: 1px solid rgba(255, 183, 0, .35); transition: .15s;
+}
+.tix-cta:hover { border-color: var(--brand-yellow); background: linear-gradient(135deg, rgba(255, 183, 0, .2), rgba(244, 116, 11, .14)); }
+.tix-cta:focus-visible { outline: 2px solid var(--brand-yellow); outline-offset: 2px; }
+.tix-cta-main { font-size: 14px; font-weight: 700; grid-column: 1; }
+.tix-cta-main b { font-size: 17px; color: var(--brand-yellow); }
+.tix-cta-sub { font-size: 11.5px; color: var(--text-2); grid-column: 1; }
+.tix-cta .chev { grid-column: 2; grid-row: 1 / span 2; color: var(--brand-yellow); opacity: 1; width: 18px; height: 18px; }
+.panel .tix-cta { margin-top: 14px; }
+.tix-chip.agg { font-weight: 800; }
+.tix-tools { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.tix-tools .tix-search { flex: 1; margin-bottom: 0; }
+.tix-tools .seg { flex: none; }
+.tix-tools .seg button { padding: 7px 10px; }
+.tix-day em { font-style: normal; color: var(--text-3); font-weight: 600; }
+.tix-my { font-size: 12px !important; color: var(--text-2) !important; }
+.tix-my .link-name { font-size: 12px; }
+.tix-more { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+.tix-my { display: flex !important; flex-wrap: wrap; align-items: center; column-gap: 5px; }
+@media (max-width: 640px) {
+  .tix-item { flex-wrap: wrap; row-gap: 6px; }
+  .tix-main { flex-basis: calc(100% - 19px); }
+  .tix-side { flex-direction: row; width: 100%; padding-left: 19px; align-items: center; justify-content: flex-start; gap: 8px; }
+  .tix-side:empty { display: none; }
+}
