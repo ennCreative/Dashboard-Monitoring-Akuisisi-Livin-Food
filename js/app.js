@@ -184,10 +184,24 @@
     }).join('') + '</div>';
   }
   var COMP_CAT = { liveCur: 'live', adaTracker: 'ada', tidakAdaTracker: 'tidakAda', prosesReview: 'review', takeout: 'takeout', takedown: 'takedown', tidakLolos: 'tidakLolos' };
+  function pipeTotal(r) { return ['adaTracker', 'tidakAdaTracker', 'prosesReview'].reduce(function (s2, k) { return s2 + (isNum(r[k]) ? Math.max(0, r[k]) : 0); }, 0); }
+  function pipeCta(r, attrs) {
+    var n = pipeTotal(r);
+    if (!attrs || !n) return '';
+    return '<button type="button" class="tix-cta"' + attrs + '><span class="tix-cta-main"><b class="num">' + fInt(n) + '</b> merchant pipeline (belum live)</span>' +
+      '<span class="tix-cta-sub">Ada di Tracker ' + fInt(r.adaTracker) + ' · Tidak Ada di Tracker ' + fInt(r.tidakAdaTracker) + ' · Proses Review ' + fInt(r.prosesReview) + '</span>' + CHEV + '</button>';
+  }
   function compLegend(r, liveKey, opener) {
     var total = COMP.reduce(function (s, c) { return s + compVal(r, c, liveKey); }, 0), lastG = '';
     return '<div class="legend">' + COMP.map(function (c) {
-      var g = c.g !== lastG ? '<div class="legend-group">' + esc(c.g === 'Live' ? 'Sudah live' : c.g === 'Pipeline' ? 'Pipeline (belum live)' : 'Drop') + '</div>' : '';
+      var g = '';
+      if (c.g !== lastG) {
+        var gLabel = c.g === 'Live' ? 'Sudah live' : c.g === 'Pipeline' ? 'Pipeline (belum live)' : 'Drop';
+        var gTot = COMP.filter(function (x) { return x.g === c.g; }).reduce(function (s2, x) { return s2 + compVal(r, x, liveKey); }, 0);
+        g = opener && gTot > 0 && c.g !== 'Live'
+          ? '<button type="button" class="legend-group clk"' + opener(c.g === 'Pipeline' ? 'pipe' : 'drop') + ' title="Lihat rincian merchant">' + esc(gLabel) + ' · ' + fInt(gTot) + ' merchant' + CHEV + '</button>'
+          : '<div class="legend-group">' + esc(gLabel) + '</div>';
+      }
       lastG = c.g;
       var v = compVal(r, c, liveKey);
       var inner = '<i class="sw" style="background:' + c.c + '"></i><div><div class="nm">' + esc(liveKey && c.k === 'liveCur' ? 'Live' : compLabel(c.k)) + '</div>' +
@@ -232,7 +246,8 @@
     var d = state.data, tot = (d.ado && d.ado.total) || sumRows(d.ado.rows);
     var comp = '<div class="card panel"><h3>Komposisi Grand Total</h3>' +
       '<div class="desc">' + fInt(tot.grandTotal) + ' tiket non-reject: yang sudah live, masih pipeline, dan drop.</div>' +
-      compBar(tot) + compLegend(tot) +
+      compBar(tot) + compLegend(tot, null, hasTickets() ? function (cat) { return tixAttr('all', 'semua', cat); } : null) +
+      (hasTickets() ? pipeCta(tot, tixAttr('all', 'semua', 'pipe')) : '') +
       '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(tot.reject) + ' Reject</span> tidak masuk perhitungan Grand Total.</div></div>';
 
     var trend = '<div class="card panel"><h3>Tren ' + esc(L('liveCur', 'Total Live')) + '</h3>' +
@@ -535,7 +550,7 @@
     var top = detail.stack[detail.stack.length - 1];
     if (top && top.type === type && top.key === key) return;
     detail.stack.push({ type: type, key: key });
-    if (type === 'tickets') detail.tq = '';
+    if (type === 'tickets') { detail.tq = ''; detail.tlimit = 200; detail.tsort = 'new'; }
     try { history.pushState({ lfDetail: detail.stack.length }, ''); } catch (e) { /* abaikan */ }
     showDetail();
   }
@@ -640,7 +655,9 @@
       { label: 'Total', sub: 'semua ' + rows.length + ' ADO', v: tot.ach }
     ].filter(Boolean), 1, function (v) { return fPct(v); }, function (v) { return v; });
 
-    var comp = compBar(r) + compLegend(r) +
+    var canTixA = hasTickets();
+    var opA = function (cat) { return tixAttr('ado', r.name, cat); };
+    var comp = compBar(r) + compLegend(r, null, canTixA ? opA : null) +
       '<div class="reject-note"><span class="chip bad">' + ICON.bad + fInt(r.reject) + ' Reject</span> tidak masuk Grand Total.</div>';
 
     // daftar MY di ADO ini
@@ -664,6 +681,7 @@
 
     var body = hero +
       dSection('Angka utama', '', stats) +
+      (canTixA ? pipeCta(r, opA('pipe')) : '') +
       dSection('Achievement dibanding', 'Garis putih = target 100%.', cmp) +
       dSection('Komposisi Grand Total', fInt(r.grandTotal) + ' tiket non-reject di ADO ini.', comp) +
       myHtml;
@@ -693,7 +711,7 @@
       (gap > 0 ? 'Kurang ' + fInt(gap) + ' live' : (gap === 0 ? 'Tepat target' : 'Lebih ' + fInt(-gap) + ' dari target')) + '</span></div>';
 
     var canTix = hasTickets();
-    var op = function (cat) { return canTix ? ' data-open="tickets" data-key="' + esc(tixKey(key, cat)) + '"' : ''; };
+    var op = function (cat) { return canTix ? tixAttr('my', key, cat) : ''; };
     var stats = statGrid([
       [L2.pipeline || 'Pipeline', fInt(m.pipeline), '', m.pipeline > 0 ? op('all') : ''],
       [L2.live || 'Live', fInt(m.live), statusColor(ratio), m.live > 0 ? op('live') : ''],
@@ -719,6 +737,7 @@
 
     var body = hero + dSection('Info', '', info) +
       dSection('Angka utama', canTix ? 'Klik angka untuk melihat daftar merchant-nya.' : '', stats) +
+      (canTix ? pipeCta(m, op('pipe')) : '') +
       dSection('Rincian status tiket', fInt(m.pipeline) + ' tiket ' + esc((L2.pipeline || 'pipeline').toLowerCase()) + ': sudah live, masih pipeline, dan drop.' + (canTix ? ' Klik status untuk melihat daftar merchant.' : ''), comp) +
       dSection('Live dibanding rata-rata', 'Garis putih = target ' + fInt(tpm) + ' live per MY.', cmp) +
       '<div class="d-foot">' + openBtn('ado', m.ado, 'Lihat semua MY di ADO ' + esc(m.ado), 'btn-like') + '</div>';
@@ -730,6 +749,8 @@
   var TIX_SEP = '#~';
   var CAT = {
     all: { label: 'Semua pipeline', c: 'var(--text-2)' },
+    pipe: { label: 'Pipeline (belum live)', c: 'var(--text-2)' },
+    drop: { label: 'Drop', c: 'var(--text-2)' },
     live: { label: 'Live', c: 'var(--s1)' },
     ada: { label: 'Ada di Tracker', c: 'var(--s2)' },
     tidakAda: { label: 'Tidak Ada di Tracker', c: 'var(--s3)' },
@@ -740,16 +761,17 @@
     reject: { label: 'Reject', c: 'var(--bad)' },
     lain: { label: 'Lainnya', c: 'var(--text-3)' }
   };
-  var CAT_ORDER = ['all', 'live', 'ada', 'tidakAda', 'review', 'takeout', 'takedown', 'tidakLolos', 'reject', 'lain'];
+  var CAT_ORDER = ['all', 'live', 'pipe', 'ada', 'tidakAda', 'review', 'drop', 'takeout', 'takedown', 'tidakLolos', 'reject', 'lain'];
   function catLabel(cat) {
     var L2 = (state.data && state.data.my && state.data.my.labels) || {};
     if (cat === 'live') return L2.live || 'Live';
     if (cat === 'all') return L2.pipeline || 'Semua pipeline';
     if (cat === 'reject') return 'Reject';
-    return (CAT[cat] || CAT.lain).label;
+    return (CAT[cat] || CAT.lain).label;  // termasuk 'pipe' = Pipeline (belum live), 'drop' = Drop
   }
   function hasTickets() { var d = state.data; return !!(d && ((d.meta && d.meta.hasTickets) || d.tickets)); }
-  function tixKey(myk, cat) { return myk + TIX_SEP + cat; }
+  function tixKey(myk, cat) { return 'my::' + myk + TIX_SEP + cat; }
+  function tixAttr(scope, id, cat) { return ' data-open="tickets" data-key="' + esc(scope + '::' + id + TIX_SEP + cat) + '"'; }
 
   function loadTickets() {
     if (state.tickets) return Promise.resolve(state.tickets);
@@ -781,13 +803,53 @@
     return d.toLocaleDateString('id-ID', withYear ? { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
   }
 
+  function parseTixKey(key) {
+    var i = key.lastIndexOf(TIX_SEP), cat = key.slice(i + TIX_SEP.length), rest = key.slice(0, i), j = rest.indexOf('::');
+    var scope = 'my', id = rest;
+    if (j > -1 && /^(my|ado|all)$/.test(rest.slice(0, j))) { scope = rest.slice(0, j); id = rest.slice(j + 2); }
+    return { scope: scope, id: id, cat: cat };
+  }
+  function catMatch(c, cat) {
+    if (cat === 'all') return c !== 'reject';
+    if (cat === 'pipe') return c === 'ada' || c === 'tidakAda' || c === 'review';
+    if (cat === 'drop') return c === 'takeout' || c === 'takedown' || c === 'tidakLolos';
+    return c === cat;
+  }
+  function expCount(r, cat) {
+    if (!r) return null;
+    var v = function (k) { return isNum(r[k]) ? r[k] : 0; };
+    switch (cat) {
+      case 'live': return isNum(r.live) ? r.live : r.liveCur;
+      case 'all': return isNum(r.pipeline) ? r.pipeline : r.grandTotal;
+      case 'pipe': return v('adaTracker') + v('tidakAdaTracker') + v('prosesReview');
+      case 'drop': return v('takeout') + v('takedown') + v('tidakLolos');
+      case 'ada': return r.adaTracker;
+      case 'tidakAda': return r.tidakAdaTracker;
+      case 'review': return r.prosesReview;
+      default: return r[cat];
+    }
+  }
+  function daysBetween(a, b) {
+    if (!a || !b) return null;
+    var p = a.split('-'), q = b.split('-');
+    return Math.round((Date.UTC(+q[0], +q[1] - 1, +q[2]) - Date.UTC(+p[0], +p[1] - 1, +p[2])) / 864e5);
+  }
+
   function ticketsDetail(key) {
-    var i = key.lastIndexOf(TIX_SEP), mk = key.slice(0, i), cat = key.slice(i + TIX_SEP.length);
-    var d = state.data, all = myRows(), m = all.filter(function (x) { return myKey(x) === mk; })[0];
-    var title = catLabel(cat);
-    var head = '<div class="d-eyebrow">Rincian tiket</div><h3 id="drawerTitle">' + esc(title) + '</h3>' +
-      (m ? '<div class="d-sub">' + esc(m.nama) + ' · ADO ' + esc(m.ado) + '</div>' : '');
-    if (!m) return { head: head, body: '<div class="state">MY ini tidak ada di data terbaru.</div>' };
+    var k = parseTixKey(key), cat = k.cat, d = state.data;
+    var title = catLabel(cat), sub = '', expRow = null, idxs = null;
+    if (k.scope === 'my') {
+      var m = myRows().filter(function (x) { return myKey(x) === k.id; })[0];
+      if (m) { sub = m.nama + ' · ADO ' + m.ado; expRow = m; idxs = [d.my.rows.indexOf(m)]; }
+    } else if (k.scope === 'ado') {
+      var ar = d.ado.rows.filter(function (x) { return x.name === k.id; })[0];
+      if (ar) {
+        sub = 'ADO ' + ar.name + ' · semua MY'; expRow = ar;
+        idxs = []; d.my.rows.forEach(function (x, i) { if (x.ado === ar.name) idxs.push(i); });
+      }
+    } else { sub = 'Semua ADO · semua MY'; expRow = d.ado.total || sumRows(d.ado.rows); }
+    var head = '<div class="d-eyebrow">Rincian merchant</div><h3 id="drawerTitle">' + esc(title) + '</h3>' + (sub ? '<div class="d-sub">' + esc(sub) + '</div>' : '');
+    if (k.scope !== 'all' && !idxs) return { head: head, body: '<div class="state">Data ini tidak ada di data terbaru.</div>' };
 
     if (!state.tickets) {
       if (state.ticketsErr && !state.ticketsP) {
@@ -799,55 +861,71 @@
       return { head: head, body: '<div class="state"><div class="progress" style="max-width:220px;margin:0 auto 12px"><i></i></div>Memuat daftar merchant…</div>' };
     }
 
-    var t = state.tickets, dict = t.dict || {}, idx = d.my.rows.indexOf(m);
-    var list = (state.tixByMy[idx] || []);
-    var counts = { all: 0 };
-    list.forEach(function (r) { counts[r[3]] = (counts[r[3]] || 0) + 1; if (r[3] !== 'reject') counts.all++; });
+    var t = state.tickets, dict = t.dict || {};
+    var list = idxs ? [].concat.apply([], idxs.map(function (i) { return state.tixByMy[i] || []; })) : (t.rows || []);
+    var showMy = k.scope !== 'my';
+    var counts = {};
+    list.forEach(function (r) { CAT_ORDER.forEach(function (c) { if (catMatch(r[3], c)) counts[c] = (counts[c] || 0) + 1; }); });
     var chips = CAT_ORDER.filter(function (c) { return counts[c] > 0 || c === cat; }).map(function (c) {
-      return '<button type="button" class="tix-chip' + (c === cat ? ' on' : '') + '" data-tcat="' + c + '">' +
-        (c !== 'all' ? '<i class="sw" style="background:' + CAT[c].c + '"></i>' : '') + esc(catLabel(c)) + ' <b class="num">' + fInt(counts[c] || 0) + '</b></button>';
+      var agg = c === 'all' || c === 'pipe' || c === 'drop';
+      return '<button type="button" class="tix-chip' + (c === cat ? ' on' : '') + (agg ? ' agg' : '') + '" data-tcat="' + c + '">' +
+        (!agg ? '<i class="sw" style="background:' + CAT[c].c + '"></i>' : '') + esc(catLabel(c)) + ' <b class="num">' + fInt(counts[c] || 0) + '</b></button>';
     }).join('');
 
-    var expected = { live: m.live, reject: m.reject, all: m.pipeline }[cat];
+    var expected = expCount(expRow, cat);
     var note = isNum(expected) && expected !== (counts[cat] || 0)
       ? '<div class="tix-note">Angka di Excel: <b>' + fInt(expected) + '</b>, daftar tiket: <b>' + fInt(counts[cat] || 0) + '</b>. Selisih biasanya karena tiket yang sudah live bulan lalu tercatat di MY lain.</div>' : '';
 
+    var refDate = (d.meta && d.meta.updatedAt ? d.meta.updatedAt : new Date().toISOString()).slice(0, 10);
+    var useAkt = cat === 'live';
+    if (!detail.tsort) detail.tsort = 'new';
     var body = '<div class="tix-chips">' + chips + '</div>' +
-      '<label class="search tix-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>' +
-      '<input type="search" id="tixQ" placeholder="Cari merchant / ticket ID…" value="' + esc(detail.tq || '') + '"></label>' +
+      '<div class="tix-tools"><label class="search tix-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>' +
+      '<input type="search" id="tixQ" placeholder="Cari merchant' + (showMy ? ' / MY' : '') + ' / ticket ID…" value="' + esc(detail.tq || '') + '"></label>' +
+      '<div class="seg" id="tixSort"><button data-tsort="new" class="' + (detail.tsort === 'new' ? 'on' : '') + '">Terbaru</button><button data-tsort="old" class="' + (detail.tsort === 'old' ? 'on' : '') + '">Terlama</button></div></div>' +
       note + '<div id="tixList"></div>';
 
     var render = function () {
-      var q = (detail.tq || '').trim().toLowerCase();
-      var useAkt = cat === 'live';
+      var q = (detail.tq || '').trim().toLowerCase(), dir = detail.tsort === 'old' ? -1 : 1;
       var rows = list.filter(function (r) {
-        if (cat === 'all' ? r[3] === 'reject' : r[3] !== cat) return false;
-        if (q && (r[2] + ' ' + r[1]).toLowerCase().indexOf(q) === -1) return false;
+        if (!catMatch(r[3], cat)) return false;
+        if (q) {
+          var my = d.my.rows[r[0]] || {};
+          if ((r[2] + ' ' + r[1] + (showMy ? ' ' + my.nama + ' ' + my.ado : '')).toLowerCase().indexOf(q) === -1) return false;
+        }
         return true;
       }).sort(function (a, b) {
         var x = (useAkt ? a[5] : a[4]) || '', y = (useAkt ? b[5] : b[4]) || '';
-        return x < y ? 1 : x > y ? -1 : String(a[2]).localeCompare(String(b[2]), 'id');
+        if (x !== y) { if (!x) return 1; if (!y) return -1; return (x < y ? 1 : -1) * dir; }
+        return String(a[2]).localeCompare(String(b[2]), 'id');
       });
+      var limit = detail.tlimit || 200, shown = rows.slice(0, limit);
       var html = '<div class="tix-sum"><b class="num">' + fInt(rows.length) + '</b> merchant' + (q ? ' cocok dengan pencarian' : '') +
-        ' · diurutkan dari tanggal ' + (useAkt ? 'aktivasi' : 'dibuat') + ' terbaru</div>';
-      if (!rows.length) html += '<div class="state" style="padding:30px 10px">Tidak ada tiket.</div>';
-      var lastD = null, groupHtml = '';
-      rows.forEach(function (r) {
+        ' · tanggal ' + (useAkt ? 'aktivasi' : 'dibuat') + ' ' + (detail.tsort === 'old' ? 'terlama' : 'terbaru') + ' di atas</div>';
+      if (!rows.length) html += '<div class="state" style="padding:30px 10px">Tidak ada merchant.</div>';
+      var dayCount = {};
+      rows.forEach(function (x) { var dt = (useAkt ? x[5] : x[4]) || ''; dayCount[dt] = (dayCount[dt] || 0) + 1; });
+      var lastD = null, groupHtml = '', agg = cat === 'all' || cat === 'pipe' || cat === 'drop';
+      shown.forEach(function (r) {
         var dt = (useAkt ? r[5] : r[4]) || '';
         if (dt !== lastD) {
-          var n = rows.filter(function (x) { return ((useAkt ? x[5] : x[4]) || '') === dt; }).length;
-          groupHtml += '<div class="tix-day"><span>' + (dt ? esc(tixDate(dt, true)) : 'Tanpa tanggal') + '</span><b class="num">' + n + '</b></div>';
+          var age = !useAkt ? daysBetween(dt, refDate) : null;
+          groupHtml += '<div class="tix-day"><span>' + (dt ? esc(tixDate(dt, true)) : 'Tanpa tanggal') +
+            (isNum(age) && age >= 0 ? '<em> · ' + (age === 0 ? 'hari ini' : age + ' hari lalu') + '</em>' : '') + '</span><b class="num">' + dayCount[dt] + '</b></div>';
           lastD = dt;
         }
+        var my = d.my.rows[r[0]] || {};
         var src = (dict.sumber || [])[r[6]] || '', kat = (dict.kategori || [])[r[7]] || '';
-        var sub = [r[1], src, kat].filter(Boolean).map(esc).join(' · ');
-        var dates = useAkt ? (r[4] ? 'Dibuat ' + tixDate(r[4]) : '')
-          : (r[5] ? 'Aktivasi ' + tixDate(r[5]) : '');
+        var subLine = [r[1], src, kat].filter(Boolean).map(esc).join(' · ');
+        var myLine = showMy ? '<span class="tix-my">' + (k.scope === 'all' ? '<span>ADO ' + esc(my.ado || '–') + ' ·</span>' : '') + '<span>MY</span>' + openBtn('my', myKey(my), esc(my.nama || '–'), 'sub') + '</span>' : '';
+        var dates = useAkt ? (r[4] ? 'Dibuat ' + tixDate(r[4]) : '') : (r[5] ? 'Aktivasi ' + tixDate(r[5]) : '');
         groupHtml += '<div class="tix-item"><i class="sw" style="background:' + (CAT[r[3]] || CAT.lain).c + '"></i>' +
-          '<div class="tix-main"><b>' + esc(r[2] || '(tanpa nama)') + '</b><span>' + sub + '</span></div>' +
-          '<div class="tix-side">' + (cat === 'all' ? '<span class="tix-tag">' + esc(catLabel(r[3])) + '</span>' : '') + '<span>' + esc(dates) + '</span></div></div>';
+          '<div class="tix-main"><b>' + esc(r[2] || '(tanpa nama)') + '</b>' + myLine + '<span>' + subLine + '</span></div>' +
+          '<div class="tix-side">' + (agg ? '<span class="tix-tag">' + esc(catLabel(r[3])) + '</span>' : '') + (dates ? '<span>' + esc(dates) + '</span>' : '') + '</div></div>';
       });
-      document.getElementById('tixList').innerHTML = html + '<div class="tix-list">' + groupHtml + '</div>';
+      var more = rows.length > shown.length
+        ? '<div class="tix-more"><button class="btn" data-tmore>Tampilkan 200 lagi</button><button class="btn" data-tall>Tampilkan semua (' + fInt(rows.length) + ')</button></div>' : '';
+      document.getElementById('tixList').innerHTML = html + (shown.length ? '<div class="tix-list">' + groupHtml + '</div>' : '') + more;
     };
     detail.renderTix = render;
     var after = function () {
@@ -920,10 +998,14 @@
     var tc = t.closest('[data-tcat]');
     if (tc) {
       var top = detail.stack[detail.stack.length - 1];
-      if (top && top.type === 'tickets') { var k = top.key; top.key = k.slice(0, k.lastIndexOf(TIX_SEP)) + TIX_SEP + tc.dataset.tcat; detail.lastShown = null; showDetail(); }
+      if (top && top.type === 'tickets') { var k = top.key; top.key = k.slice(0, k.lastIndexOf(TIX_SEP)) + TIX_SEP + tc.dataset.tcat; detail.tlimit = 200; detail.lastShown = null; showDetail(); }
       return;
     }
     if (t.closest('[data-tretry]')) { state.ticketsErr = null; showDetail(); return; }
+    var ts = t.closest('[data-tsort]');
+    if (ts) { detail.tsort = ts.dataset.tsort; detail.tlimit = 200; ts.parentNode.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === ts); }); if (detail.renderTix) detail.renderTix(); return; }
+    if (t.closest('[data-tmore]')) { detail.tlimit = (detail.tlimit || 200) + 200; if (detail.renderTix) detail.renderTix(); return; }
+    if (t.closest('[data-tall]')) { detail.tlimit = 1e9; if (detail.renderTix) detail.renderTix(); return; }
     var th = t.closest('th[data-sort]');
     if (th) {
       var id = th.dataset.table, k = th.dataset.sort, s = state[id];
@@ -950,7 +1032,7 @@
   document.addEventListener('input', function (e) {
     if (e.target.id === 'adoQ') { state.ado.q = e.target.value; renderADOBody(); }
     if (e.target.id === 'myQ') { state.my.q = e.target.value; state.my.limit = 30; renderMYBody(); }
-    if (e.target.id === 'tixQ') { detail.tq = e.target.value; if (detail.renderTix) detail.renderTix(); }
+    if (e.target.id === 'tixQ') { detail.tq = e.target.value; detail.tlimit = 200; if (detail.renderTix) detail.renderTix(); }
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'adoRmm') { state.ado.rmm = e.target.value; renderADOBody(); }
